@@ -7,14 +7,17 @@ set -o pipefail
 CONFIG=./config
 export CONFIG
 
+# TODO: Autodetect in the future
+credit_card=false
 normalize_only=false
 while test $# -gt 0
 do
 	case "$1" in
+	(-c) credit_card=true;;
 	(-n) normalize_only=true;;
 	(--) shift; break;;
 	(-*) echo "error: $1: Invalid option.
-usage: $(basename "$0") [-n]" 1>&2; exit 2;;
+usage: $(basename "$0") [-cn]" 1>&2; exit 2;;
 	(*) break;;
 	esac
 	shift
@@ -36,14 +39,8 @@ totsv() {
 	mlr "$@" -N --icsv --rs lf --otsv cat
 }
 
-proc() {
-	awk '
-function err(msg) {
-	print msg > "/dev/stderr"
-	exit status=1
-}
-
-function loadmapping(file, maps, _, map, count, tmp) {
+# TODO: put into files and load with awk -f
+loadmapping_awk='function loadmapping(file, maps, _, map, count, tmp) {
 	while ((getline map < file) > 0) {
 		if (split(map, parts, "	") != 2)
 			err(sprintf("%s: Tab in value", map))
@@ -52,11 +49,24 @@ function loadmapping(file, maps, _, map, count, tmp) {
 	}
 	close(file)
 	return count
-}
+}'
 
-function config(path) {
+err_awk='function err(msg) {
+	print msg > "/dev/stderr"
+	exit status=1
+}'
+
+config_awk='function config(path) {
 	return ENVIRON["CONFIG"] "/" path
-}
+}'
+
+libawk="
+$loadmapping_awk
+$err_awk
+$config_awk"
+
+proc() {
+	awk "$libawk"'
 
 function fixdate(date, _, a) {
 	if (split(date, a, "/") != 3)
@@ -278,9 +288,140 @@ END {
 '
 }
 
+# Credit card
+proc_cc() {
+	awk '
+BEGIN {
+	FS = OFS = "	"
+	date = 1
+	action = 2
+	name = 3
+	memo = 4
+	amount = 5
+}
+
+NR == 1 {
+	print "Date", "Account", "Action", "Amount", "Currency", "Ref", "Payee"
+	next
+}
+
+{
+        # Not sure what all the fields are for. Some must be for non-USD tx
+	if (split($memo, a, "; ") != 6)
+		err(sprintf("%s: Expected 6 fields", $memo))
+	ref = a[1]
+	account = a[4]
+
+	payee = $name
+	if ($action == "CREDIT") {
+		sub(".*:", "", payee)
+		if (ref == "WEB AUTOMTC")
+			ref = ""
+	}
+
+	if ($action == "DEBIT")
+		$amount = -$amount
+
+	print $date, account, $action, $amount, "USD", ref, payee
+}
+'
+}
+
+normalize_cc() {
+	totsv | proc_cc
+}
+
+ledgerify_cc() {
+	awk "$libawk"'
+BEGIN {
+	FS = "	"
+
+	f["date"] = 1
+	f["account"] = 2
+	f["action"] = 3
+	f["amount"] = 4
+	f["currency"] = 5
+	f["ref"] = 6
+	f["payee"] = 7
+
+	# "I did in in normalize before!" I know
+	loadmapping(config("maps/cc/accounts"), accounts)
+	loadmapping(config("maps/cc/payees/desc"), payees)
+	loadmapping(config("maps/cc/payees/debit"), debit_payees)
+	loadmapping(config("maps/cc/payees/deposit"), deposit_payees)
+}
+
+function preamble(date, payee, desc) {
+	if (stale)
+		print "\n"
+	else
+		stale = 1
+
+	printf "%s  %s", date, payee
+	if (desc)
+		printf "  ; %s", desc
+	printf "\n"
+}
+
+NR == 1 { next }
+
+function map_payee(payee, maps, _, matched) {
+	for (k in maps) {
+		if (match(payee, k) == 1 && RLENGTH == length(payee)) {
+			if (matched)
+				err("%s: %s and %s match payee", payee, k, matched)
+			matched = k
+		}
+	}
+	if (!matched)
+		return ""
+	return maps[matched]
+}
+
+{
+	payee = map_payee($f["payee"], payees)
+	if (!payee)
+		err(sprintf("%s: Payee not mapped", $f["payee"]))
+	preamble($f["date"], payee)
+
+	card_account = $f["account"]
+	if (!(card_account in accounts))
+		err(sprintf("%s: Account not mapped", card_account))
+	card_account = accounts[card_account]
+}
+
+$f["action"] == "DEBIT" {
+	if (!(payee in debit_payees))
+		err(sprintf("%s: No debit payee account", payee))
+	account1 = debit_payees[payee]
+	account2 = card_account
+}
+
+$f["action"] == "CREDIT" {
+	if (!(payee in deposit_payees))
+		err(sprintf("%s: No deposit payee account", payee))
+	account1 = card_account
+	account2 = deposit_payees[payee]
+}
+
+{
+	printf "\t%s  %s %s\n", account1, $f["amount"], $f["currency"]
+	printf "\t%s\n", account2
+}
+
+'
+}
+
+if $credit_card
+then
+	suffix=_cc
+else
+	suffix=''
+fi
+
 if $normalize_only
 then
-	normalize
+	"normalize$suffix"
 else
-	normalize | ledgerify
+	"normalize$suffix" | "ledgerify$suffix"
 fi
