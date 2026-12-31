@@ -17,7 +17,7 @@ set -eu
 # TODO: Don't rely on pipefail being available
 set -o pipefail
 
-CONFIG=./config
+CONFIG="${XDG_CONFIG_HOME:-"$HOME"/.config}"/fidelity_import
 export CONFIG
 
 # TODO: Autodetect in the future
@@ -26,11 +26,12 @@ normalize_only=false
 while test $# -gt 0
 do
 	case "$1" in
+	(-C) export CONFIG="${2:?requires an argument}"; shift;;
 	(-c) credit_card=true;;
 	(-n) normalize_only=true;;
 	(--) shift; break;;
 	(-*) echo "error: $1: Invalid option.
-usage: $(basename "$0") [-cn]" 1>&2; exit 2;;
+usage: $(basename "$0") [-cn] [-C config]" 1>&2; exit 2;;
 	(*) break;;
 	esac
 	shift
