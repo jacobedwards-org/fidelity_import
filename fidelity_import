@@ -357,9 +357,9 @@ BEGIN {
 	f["ref"] = 6
 	f["payee"] = 7
 
-	loadmapping(config("settings", rc))
+	loadmapping(config("settings"), rc)
 	# override defaults
-	loadmapping(config("cc/settings", rc))
+	loadmapping(config("cc/settings"), rc)
 
 	# "I did in in normalize before!" I know
 	loadmapping(config("cc/maps/accounts"), accounts)
