@@ -13,34 +13,6 @@
 # ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-set -eu
-# TODO: Don't rely on pipefail being available
-set -o pipefail
-
-CONFIG="${XDG_CONFIG_HOME:-"$HOME"/.config}"/fidelity_import
-export CONFIG
-
-LIB="/usr/local/fidelity_import"
-export LIB
-
-# TODO: Autodetect in the future
-credit_card=false
-normalize_only=false
-while test $# -gt 0
-do
-	case "$1" in
-	(-C) export CONFIG="${2:?requires an argument}"; shift;;
-	(-L) export LIB="${2:?requires an argument}"; shift;;
-	(-c) credit_card=true;;
-	(-n) normalize_only=true;;
-	(--) shift; break;;
-	(-*) echo "error: $1: Invalid option.
-usage: $(basename "$0") [-cn] [-L lib] [-C config]" 1>&2; exit 2;;
-	(*) break;;
-	esac
-	shift
-done
-
 awklib() (
 	root="$1"
 	shift
@@ -107,16 +79,48 @@ ledgerify_cc() {
 	awklib ledgerify_cc.awk
 }
 
-if $credit_card
-then
-	suffix=_cc
-else
-	suffix=''
-fi
+main() (
+	set -eu
+	# TODO: Don't rely on pipefail being available
+	set -o pipefail
 
-if $normalize_only
-then
-	"normalize$suffix"
-else
-	"normalize$suffix" | "ledgerify$suffix"
-fi
+	CONFIG="${XDG_CONFIG_HOME:-"$HOME"/.config}"/fidelity_import
+	export CONFIG
+
+	LIB="/usr/local/fidelity_import"
+	export LIB
+
+	# TODO: Autodetect in the future
+	credit_card=false
+	normalize_only=false
+	while test $# -gt 0
+	do
+		case "$1" in
+		(-C) export CONFIG="${2:?requires an argument}"; shift;;
+		(-L) export LIB="${2:?requires an argument}"; shift;;
+		(-c) credit_card=true;;
+		(-n) normalize_only=true;;
+		(--) shift; break;;
+		(-*) echo "error: $1: Invalid option.
+	usage: $(basename "$0") [-cn] [-L lib] [-C config]" 1>&2; exit 2;;
+		(*) break;;
+		esac
+		shift
+	done
+
+	if $credit_card
+	then
+		suffix=_cc
+	else
+		suffix=''
+	fi
+
+	if $normalize_only
+	then
+		"normalize$suffix"
+	else
+		"normalize$suffix" | "ledgerify$suffix"
+	fi
+)
+
+main "$@"
