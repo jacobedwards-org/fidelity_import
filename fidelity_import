@@ -1,7 +1,24 @@
 #!/bin/sh
 
+set -eu
+# TODO: Don't rely on pipefail being available
+set -o pipefail
+
 CONFIG=./config
 export CONFIG
+
+normalize_only=false
+while test $# -gt 0
+do
+	case "$1" in
+	(-n) normalize_only=true;;
+	(--) shift; break;;
+	(-*) echo "error: $1: Invalid option.
+usage: $(basename "$0") [-n]" 1>&2; exit 2;;
+	(*) break;;
+	esac
+	shift
+done
 
 fixcsv() {
 	awk '
@@ -261,5 +278,9 @@ END {
 '
 }
 
-set -o pipefail
-normalize | ledgerify
+if $normalize_only
+then
+	normalize
+else
+	normalize | ledgerify
+fi
