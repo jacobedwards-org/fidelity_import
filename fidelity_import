@@ -161,7 +161,7 @@ normalize() {
 }
 
 ledgerify() {
-	awk '
+	awk "$libawk"'
 BEGIN {
 	FS = "	"
 
@@ -187,8 +187,10 @@ BEGIN {
 	uqdiv = div ":unqualified"
 	qdiv = div ":qualified"
 
-	mm = "SPAXX|FDRXX"
-	incomplete_tag = ":INCOMPLETE:"
+	c["incomplete_tag"] = "INCOMPLETE"
+	c["money_market_symbol"] = "SPAXX|FDRXX"
+	c["stock_exchange"] = "NYSE"
+	loadmapping(config("settings"), c)
 }
 
 function preamble(incomplete) {
@@ -204,7 +206,7 @@ function preamble(incomplete) {
 		if (desc)
 			printf " %s", desc
 		if (incomplete)
-			printf " %s", incomplete_tag
+			printf " :%s:", c["incomplete_tag"]
 	}
 	printf "\n"
 }
@@ -230,10 +232,10 @@ $action ~ /^(YOU SOLD|YOU BOUGHT|REINVESTMENT|PURCHASE INTO CORE ACCOUNT|REDEMPT
 			desc = "Buy " $symbol
 	}
 
-	if (match($symbol, mm))
+	if (match($symbol, c["money_market_symbol"]))
 		payee = $symbol
 	else
-		payee = "NYSE"
+		payee = c["stock_exchange"]
 
 	preamble(act == "sell") # Basis?
 
@@ -254,7 +256,7 @@ $action ~ /^(YOU SOLD|YOU BOUGHT|REINVESTMENT|PURCHASE INTO CORE ACCOUNT|REDEMPT
 $action ~ /^DIVIDEND RECEIVED/ {
 	payee = $symbol
 
-	if (match($symbol, mm)) {
+	if (match($symbol, c["money_market_symbol"])) {
 		desc = "Interest"
 		income = interest
 	} else {
@@ -292,7 +294,7 @@ $action ~ /^DIRECT (DEBIT|DEPOSIT)/ {
 }
 
 1 {
-	printf ";\n; %s\n; Action not handled: %s\n;\n", incomplete_tag, $action
+	printf ";\n; :%s:\n; Action not handled: %s\n;\n", c["incomplete_tag"], $action
 	status = 1
 }
 
