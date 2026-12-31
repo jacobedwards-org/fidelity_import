@@ -20,6 +20,9 @@ set -o pipefail
 CONFIG="${XDG_CONFIG_HOME:-"$HOME"/.config}"/fidelity_import
 export CONFIG
 
+LIB="/usr/local/fidelity_import"
+export LIB
+
 # TODO: Autodetect in the future
 credit_card=false
 normalize_only=false
@@ -27,15 +30,50 @@ while test $# -gt 0
 do
 	case "$1" in
 	(-C) export CONFIG="${2:?requires an argument}"; shift;;
+	(-L) export LIB="${2:?requires an argument}"; shift;;
 	(-c) credit_card=true;;
 	(-n) normalize_only=true;;
 	(--) shift; break;;
 	(-*) echo "error: $1: Invalid option.
-usage: $(basename "$0") [-cn] [-C config]" 1>&2; exit 2;;
+usage: $(basename "$0") [-cn] [-L lib] [-C config]" 1>&2; exit 2;;
 	(*) break;;
 	esac
 	shift
 done
+
+awklib() (
+	root="$1"
+	shift
+	libs="$(awk -vbase="$LIB" '
+function include(name, includes, _, new, k) {
+	file = sprintf("%s/%s", base, name)
+	includes[length(includes) + 1] = file
+	included[name] = 1
+
+	while ((getline < file) > 0 && $1 == "#include") {
+		for (i = 2; i <= NF; ++i) {
+			if (!($i in included)) {
+				included[$i] = 1
+				new[$i] = 1
+			}
+		}
+	}
+	close(file)
+	
+	for (k in new)
+		include(k, includes)
+	close(file)
+}
+BEGIN {
+	include(ARGV[1], includes)
+	for (i = length(includes); i > 0; --i)
+		printf "-f\n%s\n", includes[i]
+	exit
+}' "$root")"
+	IFS='
+'
+	awk $libs -- "$@"
+)
 
 fixcsv() {
 	awk '
@@ -53,386 +91,20 @@ totsv() {
 	mlr "$@" -N --icsv --rs lf --otsv cat
 }
 
-# TODO: put into files and load with awk -f
-loadmapping_awk='function loadmapping(file, maps, _, map, count, tmp) {
-	while ((getline map < file) > 0) {
-		if (split(map, parts, "	") != 2)
-			err(sprintf("%s: Tab in value", map))
-		maps[parts[1]] = parts[2]
-		++count
-	}
-	close(file)
-	return count
-}'
-
-err_awk='function err(msg) {
-	print msg > "/dev/stderr"
-	exit status=1
-}'
-
-config_awk='function config(path) {
-	return ENVIRON["CONFIG"] "/" path
-}'
-
-libawk="
-$loadmapping_awk
-$err_awk
-$config_awk"
-
-proc() {
-	awk "$libawk"'
-
-function fixdate(date, _, a) {
-	if (split(date, a, "/") != 3)
-		err(sprintf("%s: Invalid date", date))
-	return sprintf("%s-%s-%s", a[3], a[1], a[2])
-}
-
-BEGIN {
-	FS = OFS = "	"
-	date = 1
-	account_num = 3
-	action = 4
-	description = 6
-	settle_date = 18
-
-	loadmapping(config("maps/accounts"), accounts)
-	loadmapping(config("maps/payees/desc"), payees)
-	loadmapping(config("maps/payees/debit"), payee_debit_accounts)
-	loadmapping(config("maps/payees/deposit"), payee_deposit_accounts)
-}
-
-NR == 1 {
-	print $0, "Ledger Account", "Payee", "Payee Account"
-}
-
-
-function parse_payee(s) {
-	if (s == "")
-		return ""
-
-	if (sub("^DIRECT (DEPOSIT|DEBIT) ", "", s) == 0)
-		return "" # May want payee for other tx?
-	if (s !~ /\(Cash\)$/)
-		err(sprintf("%s: Is this important? Not Cash", s))
-	if (sub(" [(][^)]+[)]$", "", s) != 1)
-		err("internal regex")
-	return s
-}
-
-NR > 1 {
-	$date = fixdate($date)
-	if (length($settle_date))
-		$settle_date = fixdate($settle_date)
-	if (!($account_num in accounts))
-		err(sprintf("%s: Account not mapped", $account_num))
-
-	# Really Fidelity?
-	if ($description == "No Description")
-		$description = ""
-
-	if ($action ~ /^DIRECT DEPOSIT/)
-		act = "deposit"
-	else if ($action ~ /^DIRECT DEBIT/)
-		act = "debit"
-
-	if (act ~ /deposit|debit/ && (payee = parse_payee($action))) {
-		if (!(payee in payees))
-			err(sprintf("%s: Payee not mapped", payee))
-		payee = payees[payee]
-		payee_account = ""
-		if (act == "debit") {
-			if ((payee in payee_debit_accounts))
-				payee_account = payee_debit_accounts[payee]
-		} else {
-			if ((payee in payee_deposit_accounts))
-				payee_account = payee_deposit_accounts[payee]
-		}
-		if (payee_account == "")
-			err(sprintf("%s: Payee not mapped to a %s account", payee, act))
-	}
-	print $0, accounts[$account_num], payee, payee_account
-}
-'
-}
-
 normalize() {
-	fixcsv | totsv | proc
+	fixcsv | totsv | awklib normalize.awk
 }
 
 ledgerify() {
-	awk "$libawk"'
-BEGIN {
-	FS = "	"
-
-	date = 1
-	action = 4
-	symbol = 5 
-	currency = 10
-	price = 11
-	quantity = 12
-	fees = 15
-	amount = 17
-	settle_date = 18
-	ledger_account = 19
-	payee_field = 20
-	payee_account_field = 21
-
-	fee_account = "expenses:investing:fees"
-	ltcg = "income:inv:capital-gains:long"
-	stcg = "income:inv:capital-gains:short"
-
-	interest = "income:inv:interest"
-	div = "income:inv:dividends"
-	uqdiv = div ":unqualified"
-	qdiv = div ":qualified"
-
-	c["incomplete_tag"] = "INCOMPLETE"
-	c["money_market_symbol"] = "SPAXX|FDRXX"
-	c["stock_exchange"] = "NYSE"
-	loadmapping(config("settings"), c)
-}
-
-function preamble(incomplete) {
-	if (stale)
-		printf "\n"
-	else
-		stale = 1
-
-
-	printf "%s  %s", $date, payee
-	if (desc || incomplete) {
-		printf "  ;"
-		if (desc)
-			printf " %s", desc
-		if (incomplete)
-			printf " :%s:", c["incomplete_tag"]
-	}
-	printf "\n"
-}
-
-NR == 1 {
-	next
-}
-
-$action ~ /^(YOU SOLD|YOU BOUGHT|REINVESTMENT|PURCHASE INTO CORE ACCOUNT|REDEMPTION FROM CORE ACCOUNT)/ {
-	if ($action ~ /YOU SOLD/) {
-		act = "sell"
-		if ($action ~ /^REDEMPTION FROM/)
-			desc = "Sweep out of core position"
-		else
-			desc = "Sell " $symbol
-	} else {
-		act = "buy"
-		if ($action ~ /^REINVESTMENT/)
-			desc = "Reinvestment"
-		else if ($action ~ /^PURCHASE INTO/)
-			desc = "Sweep to core position"
-		else
-			desc = "Buy " $symbol
-	}
-
-	if (match($symbol, c["money_market_symbol"]))
-		payee = $symbol
-	else
-		payee = c["stock_exchange"]
-
-	preamble(act == "sell") # Basis?
-
-	if (act == "buy") {
-		printf "\t%s  %s %s\n", $ledger_account, $quantity, $symbol
-		printf "\t%s  %s %s\n", $ledger_account, $amount, $currency
-	} else {
-		printf "\t%s  %s %s\n", $ledger_account, $amount, $currency
-		printf "\t%s  %s %s ;{{? %s}}\n", $ledger_account, $quantity, $symbol, $currency
-		if ($fees)
-			printf ";\t%s  %s %s\n", fee_account, $fees, $currency
-		printf ";\t%s  ?\n", stcg
-		printf ";\t%s  ?\n", ltcg
-	}
-	next
-}
-
-$action ~ /^DIVIDEND RECEIVED/ {
-	payee = $symbol
-
-	if (match($symbol, c["money_market_symbol"])) {
-		desc = "Interest"
-		income = interest
-	} else {
-		desc = "Dividend"
-		income = div
-	}
-
-	preamble(1) # Qualified?
-	printf "\t%s  %s %s\n", $ledger_account, $amount, $currency
-	printf "\t%s\n", income
-
-	next
-}
-
-$action ~ /^DIRECT (DEBIT|DEPOSIT)/ {
-	payee = $payee_field
-	desc = ""
-
-	preamble(payee == "Caring Transitions Orange Coast") # Tax info?
-
-	if ($action ~ /^DIRECT DEBIT/)
-		act = "debit"
-	else
-		act = "deposit"
-
-	if (act == "debit") {
-		printf "\t%s  %s %s\n", $payee_account_field, $amount, $currency
-		printf "\t%s\n", $ledger_account
-	} else {
-		printf "\t%s  %s %s\n", $ledger_account, $amount, $currency
-		printf "\t%s\n", $payee_account_field
-	}
-
-	next
-}
-
-1 {
-	printf ";\n; :%s:\n; Action not handled: %s\n;\n", c["incomplete_tag"], $action
-	status = 1
-}
-
-END {
-	exit status
-}
-'
-}
-
-# Credit card
-proc_cc() {
-	awk '
-BEGIN {
-	FS = OFS = "	"
-	date = 1
-	action = 2
-	name = 3
-	memo = 4
-	amount = 5
-}
-
-NR == 1 {
-	print "Date", "Account", "Action", "Amount", "Currency", "Ref", "Payee"
-	next
-}
-
-{
-        # Not sure what all the fields are for. Some must be for non-USD tx
-	if (split($memo, a, "; ") != 6)
-		err(sprintf("%s: Expected 6 fields", $memo))
-	ref = a[1]
-	account = a[4]
-
-	payee = $name
-	if ($action == "CREDIT") {
-		sub(".*:", "", payee)
-		if (ref == "WEB AUTOMTC")
-			ref = ""
-	}
-
-	if ($action == "DEBIT")
-		$amount = -$amount
-
-	print $date, account, $action, $amount, "USD", ref, payee
-}
-'
+	awklib ledgerify.awk
 }
 
 normalize_cc() {
-	totsv | proc_cc
+	totsv | awklib normalize_cc.awk
 }
 
 ledgerify_cc() {
-	awk "$libawk"'
-BEGIN {
-	FS = "	"
-
-	f["date"] = 1
-	f["account"] = 2
-	f["action"] = 3
-	f["amount"] = 4
-	f["currency"] = 5
-	f["ref"] = 6
-	f["payee"] = 7
-
-	loadmapping(config("settings"), rc)
-	# override defaults
-	loadmapping(config("cc/settings"), rc)
-
-	# "I did in in normalize before!" I know
-	loadmapping(config("cc/maps/accounts"), accounts)
-
-	loadmapping(config("cc/maps/payees/desc"), payees)
-	loadmapping(config("cc/maps/payees/debit"), debit_payees)
-	loadmapping(config("cc/maps/payees/deposit"), deposit_payees)
-}
-
-function preamble(date, payee, desc) {
-	if (stale)
-		printf "\n"
-	else
-		stale = 1
-
-	printf "%s  %s", date, payee
-	if (desc)
-		printf "  ; %s", desc
-	printf "\n"
-}
-
-NR == 1 { next }
-
-function map_payee(payee, maps, _, matched) {
-	for (k in maps) {
-		if (match(payee, k) == 1 && RLENGTH == length(payee)) {
-			if (matched)
-				err("%s: %s and %s match payee", payee, k, matched)
-			matched = k
-		}
-	}
-	if (!matched)
-		return ""
-	return maps[matched]
-}
-
-{
-	payee = map_payee($f["payee"], payees)
-	if (!payee)
-		err(sprintf("%s: Payee not mapped", $f["payee"]))
-
-	preamble($f["date"], payee)
-	if (rc["ref_tag"] && $f["ref"])
-		printf("\t; :%s=%s:\n", rc["ref_tag"], $f["ref"])
-
-	card_account = $f["account"]
-	if (!(card_account in accounts))
-		err(sprintf("%s: Account not mapped", card_account))
-	card_account = accounts[card_account]
-}
-
-$f["action"] == "DEBIT" {
-	if (!(payee in debit_payees))
-		err(sprintf("%s: No debit payee account", payee))
-	account1 = debit_payees[payee]
-	account2 = card_account
-}
-
-$f["action"] == "CREDIT" {
-	if (!(payee in deposit_payees))
-		err(sprintf("%s: No deposit payee account", payee))
-	account1 = card_account
-	account2 = deposit_payees[payee]
-}
-
-{
-	printf "\t%s  %s %s\n", account1, $f["amount"], $f["currency"]
-	printf "\t%s\n", account2
-}
-'
+	awklib ledgerify_cc.awk
 }
 
 if $credit_card
