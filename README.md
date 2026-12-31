@@ -14,8 +14,13 @@ in the Accounts tab, disable all filters, and optionally enable
 core position. Then select the date range and click the download
 button in the top right corner.
 
-Single account exports only have 13 columns and are not supported
-yet. Multi-account exports should have these columns in this order:
+Fidelity unfortunately changes the export format based on the data
+to be exported. (For example if exporting only one account, the
+account column is omitted, and for some reason a running Cash Balance
+is added to reports of single accounts that buy and sell stocks,
+but not multiple.) It (hopefully) won't be too hard to handle this
+when normalizing, but right now, only exports with these columns
+in this order are parsed correctly:
 
 1. Run Date
 2. Account
