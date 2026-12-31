@@ -87,7 +87,10 @@ main() (
 	CONFIG="${XDG_CONFIG_HOME:-"$HOME"/.config}"/fidelity_import
 	export CONFIG
 
-	LIB="/usr/local/fidelity_import"
+	# for install preprocessor
+	LIB='%LIB%'
+	test "$LIB" = '%''LIB''%' &&
+		LIB="./lib"
 	export LIB
 
 	# TODO: Autodetect in the future
