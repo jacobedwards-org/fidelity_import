@@ -9,6 +9,13 @@ function loadmapping(file, maps, _, map, count, tmp) {
 	return count
 }
 
+# CAVEAT: Empty mapping values not supported
+function resolve_map(k, mapping) {
+	if (k in mapping)
+		return mapping[k]
+	return ""
+}
+
 function err(msg) {
 	print msg > "/dev/stderr"
 	exit status=1

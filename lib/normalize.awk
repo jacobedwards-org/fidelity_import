@@ -6,25 +6,6 @@ function fixdate(date, _, a) {
 	return sprintf("%s-%s-%s", a[3], a[1], a[2])
 }
 
-BEGIN {
-	FS = OFS = "	"
-	date = 1
-	account_num = 3
-	action = 4
-	description = 6
-	settle_date = 18
-
-	loadmapping(config("maps/accounts"), accounts)
-	loadmapping(config("maps/payees/desc"), payees)
-	loadmapping(config("maps/payees/debit"), payee_debit_accounts)
-	loadmapping(config("maps/payees/deposit"), payee_deposit_accounts)
-}
-
-NR == 1 {
-	print $0, "Ledger Account", "Payee", "Payee Account"
-}
-
-
 function parse_payee(s) {
 	if (s == "")
 		return ""
@@ -38,36 +19,139 @@ function parse_payee(s) {
 	return s
 }
 
+function f(field) {
+	if (!(field in h))
+		err(sprintf("%s: Invalid input column", field))
+	if (!(n = h[field]))
+		return ""
+	return $n
+}
+
+function of(field, value) {
+	if (!(field in omap))
+		err(sprintf("%s: Invalid output column", field))
+	return o[field] = value
+}
+
+function copy(k) {
+	of(k, f(k))
+}
+
+function clear() {
+	for (k in o)
+		delete o[k]
+}
+
+function commit() {
+	for (i = 1; i <= length(omap_index); ++i) {
+		if (i > 1)
+			printf "\t"
+		printf "%s", o[omap_index[i]]
+	}
+	printf "\n"
+	clear()
+}
+
+BEGIN {
+	FS = OFS = "	"
+
+	imap["Run Date"] = "date"
+	imap["Account"] = "account"
+	imap["Account Number"] = "account_number"
+	imap["Action"] = "action"
+	imap["Symbol"] = "symbol"
+	imap["Description"] = "description"
+	imap["Type"] = "type"
+	imap["Exchange Quantity"] = "exchange_quantity"
+	imap["Exchange Currency"] = "exchange_currency"
+	imap["Currency"] = "currency"
+	imap["Price"] = "price"
+	imap["Quantity"] = "quantity"
+	imap["Exchange Rate"] = "exchange_rate"
+	imap["Commission"] = "commission"
+	imap["Fees"] = "fees"
+	imap["Accrued Interest"] = "accrued_interest"
+	imap["Amount"] = "amount"
+	imap["Settlement Date"] = "settlement_date"
+
+	omap["date"] = ++n
+	omap["settlement_date"] = ++n
+	omap["account"] = ++n
+	omap["account_number"] = ++n
+	omap["action"] = ++n
+	omap["symbol"] = ++n
+	omap["description"] = ++n
+	omap["type"] = ++n
+	omap["exchange_quantity"] = ++n
+	omap["exchange_currency"] = ++n
+	omap["currency"] = ++n
+	omap["price"] = ++n
+	omap["quantity"] = ++n
+	omap["exchange_rate"] = ++n
+	omap["commission"] = ++n
+	omap["fees"] = ++n
+	omap["accrued_interest"] = ++n
+	omap["amount"] = ++n
+	omap["payee"] = ++n
+
+	dont_copy["payee"] = 1
+	dont_copy["description"] = 1
+
+	for (k in omap)
+		omap_index[omap[k]] = k
+
+	loadmapping(config("settings"), c)
+	loadmapping(config("maps/accounts"), accounts)
+	loadmapping(config("maps/payees/desc"), payees)
+}
+
+NR == 1 {
+	for (k in omap)
+		h[k] = 0
+	for (i = 1; i <= NF; ++i) {
+		if (match($i, " [(][$][)]$"))
+			name = substr($i, 1, RSTART - 1)
+		else
+			name = $i
+		if ((name in imap))
+			name = imap[name]
+		h[name] = i
+	}
+
+	for (i = 1; i <= length(omap_index); ++i) {
+		if (i > 1)
+			printf "\t"
+		printf "%s", omap_index[i]
+	}
+	printf "\n"
+}
+
 NR > 1 {
-	$date = fixdate($date)
-	if (length($settle_date))
-		$settle_date = fixdate($settle_date)
-	if (!($account_num in accounts))
-		err(sprintf("%s: Account not mapped", $account_num))
+	for (k in h) {
+		if (k in omap)
+			copy(k)
+	}
+
+	of("date", fixdate(f("date")))
+	if (length(f("settlement_date")))
+		of("settlement_date", fixdate(f("settlement_date")))
 
 	# Really Fidelity?
-	if ($description == "No Description")
-		$description = ""
+	if (f("description") != "No Description")
+		copy("description")
 
-	if ($action ~ /^DIRECT DEPOSIT/)
-		act = "deposit"
-	else if ($action ~ /^DIRECT DEBIT/)
-		act = "debit"
-
-	if (act ~ /deposit|debit/ && (payee = parse_payee($action))) {
-		if (!(payee in payees))
-			err(sprintf("%s: Payee not mapped", payee))
-		payee = payees[payee]
-		payee_account = ""
-		if (act == "debit") {
-			if ((payee in payee_debit_accounts))
-				payee_account = payee_debit_accounts[payee]
-		} else {
-			if ((payee in payee_deposit_accounts))
-				payee_account = payee_deposit_accounts[payee]
-		}
-		if (payee_account == "")
-			err(sprintf("%s: Payee not mapped to a %s account", payee, act))
+	if (!f("account_number")) {
+		if (!c["default_account"])
+			err("No account field and no default account")
+		of("account_number", c["default_account"])
 	}
-	print $0, accounts[$account_num], payee, payee_account
+        if (f("action") ~ /^DIRECT (DEPOSIT|DEBIT) /) {
+		if (!(payee = parse_payee(f("action"))))
+			err(sprintf("%s: Unable to parse payee", f("action")))
+		of("payee", resolve_map(payee, payees))
+		if (!o["payee"])
+			err(sprintf("%s: Payee not mapped", payee))
+        }
+
+	commit()
 }

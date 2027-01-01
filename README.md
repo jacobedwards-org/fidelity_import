@@ -15,31 +15,9 @@ core position. Then select the date range and click the download
 button in the top right corner.
 
 Fidelity unfortunately changes the export format based on the data
-to be exported. (For example if exporting only one account, the
-account column is omitted, and for some reason a running Cash Balance
-is added to reports of single accounts that buy and sell stocks,
-but not multiple.) It (hopefully) won't be too hard to handle this
-when normalizing, but right now, only exports with these columns
-in this order are parsed correctly:
-
-1. Run Date
-2. Account
-3. Account Number
-4. Action
-5. Symbol
-6. Description
-7. Type
-8. Exchange Quantity
-9. Exchange Currency
-10. Currency
-11. Price
-12. Quantity
-13. Exchange Rate
-14. Commission
-15. Fees
-16. Accrued Interest
-17. Amount
-18. Settlement Date
+being exported, so if you're only exporting a single account you
+need to set the `default_account` setting (more on this later).
+Other than that handling of missing/extra fields should work cleanly.
 
 ### Credit Card
 
