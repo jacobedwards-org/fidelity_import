@@ -95,6 +95,10 @@ deposit && f("action") ~ /^DIVIDEND RECEIVED/ {
 	preamble(f("date"), payee, desc, 1) # Qualified?
 	printf "\t%s  %s %s\n", ledger_account, f("amount"), f("currency")
 	printf "\t%s\n", income
+	if (desc == "Dividend") {
+		printf ";\t%s\n", c["qdiv_account"]
+		printf ";\t%s\n", c["udiv_account"]
+	}
 
 	next
 }
