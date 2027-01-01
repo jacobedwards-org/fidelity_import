@@ -8,7 +8,7 @@ BEGIN {
 }
 
 NR == 1 {
-	print "Date", "Account", "Action", "Amount", "Currency", "Ref", "Payee"
+	print "date", "account", "action", "amount", "currency", "ref", "payee"
 	next
 }
 

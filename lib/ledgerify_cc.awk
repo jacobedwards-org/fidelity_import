@@ -1,16 +1,9 @@
 #include util.awk
 #include preamble.awk
+#include fieldnames.awk
 
 BEGIN {
 	FS = "	"
-
-	f["date"] = 1
-	f["account"] = 2
-	f["action"] = 3
-	f["amount"] = 4
-	f["currency"] = 5
-	f["ref"] = 6
-	f["payee"] = 7
 
 	loadmapping(config("settings"), rc)
 	# override defaults
@@ -24,7 +17,10 @@ BEGIN {
 	loadmapping(config("cc/maps/payees/deposit"), deposit_payees)
 }
 
-NR == 1 { next }
+NR == 1 {
+	loadhdr($0)
+	next
+}
 
 function map_payee(payee, maps, _, matched) {
 	for (k in maps) {
@@ -40,28 +36,28 @@ function map_payee(payee, maps, _, matched) {
 }
 
 {
-	payee = map_payee($f["payee"], payees)
+	payee = map_payee(f("payee"), payees)
 	if (!payee)
-		err(sprintf("%s: Payee not mapped", $f["payee"]))
+		err(sprintf("%s: Payee not mapped", f("payee")))
 
-	preamble($f["date"], payee)
-	if (rc["ref_tag"] && $f["ref"])
-		printf("\t; :%s=%s:\n", rc["ref_tag"], $f["ref"])
+	preamble(f("date"), payee)
+	if (rc["ref_tag"] && f("ref"))
+		printf("\t; :%s=%s:\n", rc["ref_tag"], f("ref"))
 
-	card_account = $f["account"]
+	card_account = f("account")
 	if (!(card_account in accounts))
 		err(sprintf("%s: Account not mapped", card_account))
 	card_account = accounts[card_account]
 }
 
-$f["action"] == "DEBIT" {
+f("action") == "DEBIT" {
 	if (!(payee in debit_payees))
 		err(sprintf("%s: No debit payee account", payee))
 	account1 = debit_payees[payee]
 	account2 = card_account
 }
 
-$f["action"] == "CREDIT" {
+f("action") == "CREDIT" {
 	if (!(payee in deposit_payees))
 		err(sprintf("%s: No deposit payee account", payee))
 	account1 = card_account
@@ -69,6 +65,6 @@ $f["action"] == "CREDIT" {
 }
 
 {
-	printf "\t%s  %s %s\n", account1, $f["amount"], $f["currency"]
+	printf "\t%s  %s %s\n", account1, f("amount"), f("currency")
 	printf "\t%s\n", account2
 }
