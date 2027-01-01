@@ -130,9 +130,10 @@ NR == 1 {
 	for (k in omap)
 		h[k] = 0
 	for (i = 1; i <= NF; ++i) {
-		if (match($i, " [(][$][)]$"))
+		if (match($i, " [(][$][)]$")) {
+			currency = "USD"
 			name = substr($i, 1, RSTART - 1)
-		else
+		} else
 			name = $i
 		if ((name in imap))
 			name = imap[name]
@@ -157,6 +158,9 @@ NR == 1 {
 		if (!(k in dont_copy) && k in omap)
 			copy(k)
 	}
+
+	if (currency && !o["currency"])
+		of("currency", currency)
 
 	if (cc) {
 		copy("date")
