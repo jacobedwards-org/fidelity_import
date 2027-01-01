@@ -101,7 +101,7 @@ deposit || debit {
 	payee = f("payee")
 	desc = ""
 
-	preamble(f("date"), payee, desc, payee == "Caring Transitions Orange Coast") # Tax info?
+	preamble(f("date"), payee, desc)
 	if (c["ref_tag"] && f("ref"))
 		printf("\t; :%s=%s:\n", c["ref_tag"], f("ref"))
 
