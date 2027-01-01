@@ -5,7 +5,7 @@ Import Fidelity data into ledger/hledger.
 ## Installation & Dependencies
 
 Other than sh, awk, and standard UNIX tools *fidelity_import* only
-needs Miller (`mlr`) for csv to tsv conversion.  To install use
+needs Miller (`mlr`) for csv to tsv conversion.  To install, use
 make (as root if necessary):
 
 	$ make install
