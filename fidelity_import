@@ -47,12 +47,28 @@ BEGIN {
 	awk $libs -- "$@"
 )
 
+fixcsv() {
+	awk -F, '
+NR == 1 && NF > 1 {
+        p = 1
+}
+
+/^$/ {
+        if (p)
+                exit
+        p = 1
+        next
+}
+
+p' 
+}
+
 totsv() {
 	mlr "$@" -N --icsv --rs lf --otsv cat
 }
 
 normalize() {
-	totsv | awklib normalize.awk
+	fixcsv | totsv | awklib normalize.awk
 }
 
 ledgerify() {

@@ -113,21 +113,6 @@ BEGIN {
 	loadmapping(config("maps/payees/desc"), payees)
 }
 
-NR == 1 && NF > 1 {
-	p = 1
-}
-
-/^$/ {
-        if (p)
-                exit
-        p = 1
-        next
-}
-
-!p {
-	next
-}
-
 NR == 1 {
 	for (k in omap)
 		h[k] = 0
