@@ -29,10 +29,3 @@ transactions that will take you to the partner bank providing the
 card (US Bank I believe) which will prompt you to export the data.
 Select a date range and export as CSV (the other formats don't
 provide much improvement over CSV in this case, and are more complex).
-The CSV should have these columns in this order:
-
-1. Date
-2. Transaction
-3. Name
-4. Memo
-5. Amount
