@@ -2,6 +2,28 @@
 
 Import Fidelity data into ledger/hledger.
 
+## Installation & Dependencies
+
+Other than sh, awk, and standard UNIX tools *fidelity_import* only
+needs Miller (`mlr`) for csv to tsv conversion.  To install use
+make (as root if necessary):
+
+	$ make install
+
+## Limitations
+
+Fidelity doesn't have very great exports. One of the main issues
+is to do with missing tax lots/basis information:
+
+- No basis/capital gains information on sell orders (and especially
+  no lot information). This makes it impossible to determine capital
+  gains, let alone long-term vs. short.
+
+- No distinction between qualified and unqualified dividends.
+
+Transactions that are likely to need more information are marked
+with the incomplete tag defined in the config (default "INCOMPLETE").
+
 ## Data
 
 ### Activity and Orders CSV export
