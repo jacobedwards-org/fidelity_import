@@ -44,7 +44,7 @@ function map_payee(payee, maps, _, matched) {
 	if (rc["ref_tag"] && f("ref"))
 		printf("\t; :%s=%s:\n", rc["ref_tag"], f("ref"))
 
-	card_account = f("account")
+	card_account = f("account_number")
 	if (!(card_account in accounts))
 		err(sprintf("%s: Account not mapped", card_account))
 	card_account = accounts[card_account]

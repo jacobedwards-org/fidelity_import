@@ -47,32 +47,16 @@ BEGIN {
 	awk $libs -- "$@"
 )
 
-fixcsv() {
-	awk '
-/^$/ {
-	if (p)
-		exit
-	p = 1
-	next
-}
-
-p'
-}
-
 totsv() {
 	mlr "$@" -N --icsv --rs lf --otsv cat
 }
 
 normalize() {
-	fixcsv | totsv | awklib normalize.awk
+	totsv | awklib normalize.awk
 }
 
 ledgerify() {
 	awklib ledgerify.awk
-}
-
-normalize_cc() {
-	totsv | awklib normalize_cc.awk
 }
 
 ledgerify_cc() {
@@ -120,9 +104,9 @@ main() (
 
 	if $normalize_only
 	then
-		"normalize$suffix"
+		normalize
 	else
-		"normalize$suffix" | "ledgerify$suffix"
+		normalize | "ledgerify$suffix"
 	fi
 )
 

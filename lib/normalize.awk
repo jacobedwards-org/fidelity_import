@@ -73,6 +73,12 @@ BEGIN {
 	imap["Accrued Interest"] = "accrued_interest"
 	imap["Amount"] = "amount"
 	imap["Settlement Date"] = "settlement_date"
+	# cc
+	# TODO: same destination should be allowed, overwrites should not
+	imap["Date"] = "date"
+	imap["Transaction"] = "action"
+	imap["Memo"] = "memo"
+	imap["Name"] = "payee"
 
 	omap["date"] = ++n
 	omap["settlement_date"] = ++n
@@ -93,9 +99,11 @@ BEGIN {
 	omap["accrued_interest"] = ++n
 	omap["amount"] = ++n
 	omap["payee"] = ++n
+	omap["ref"] = ++n
 
 	dont_copy["payee"] = 1
 	dont_copy["description"] = 1
+	dont_copy["memo"] = 1
 
 	for (k in omap)
 		omap_index[omap[k]] = k
@@ -103,6 +111,21 @@ BEGIN {
 	loadmapping(config("settings"), c)
 	loadmapping(config("maps/accounts"), accounts)
 	loadmapping(config("maps/payees/desc"), payees)
+}
+
+NR == 1 && NF > 1 {
+	p = 1
+}
+
+/^$/ {
+        if (p)
+                exit
+        p = 1
+        next
+}
+
+!p {
+	next
 }
 
 NR == 1 {
@@ -124,34 +147,63 @@ NR == 1 {
 		printf "%s", omap_index[i]
 	}
 	printf "\n"
+
+	if (NF == 5 && f("memo")) {
+		cc = 1
+	}
+	next
 }
 
-NR > 1 {
+{
 	for (k in h) {
 		if (k in omap)
 			copy(k)
 	}
 
-	of("date", fixdate(f("date")))
-	if (length(f("settlement_date")))
-		of("settlement_date", fixdate(f("settlement_date")))
+	if (cc) {
+		copy("date")
 
-	# Really Fidelity?
-	if (f("description") != "No Description")
-		copy("description")
+		# Not sure what all the fields are for. Some must be for non-USD tx
+		if (split(f("memo"), a, "; ") != 6)
+			err(sprintf("%s: Expected 6 fields", f("memo")))
+		of("account_number", a[4])
 
-	if (!f("account_number")) {
-		if (!c["default_account"])
-			err("No account field and no default account")
-		of("account_number", c["default_account"])
+		ref = a[1]
+		payee = f("payee")
+		if (f("action") == "CREDIT") {
+			sub(".*:", "", payee)
+			if (ref == "WEB AUTOMTC")
+				ref = ""
+		}
+		of("ref", ref)
+		of("payee", payee)
+		if (f("action") == "DEBIT")
+			of("amount", -f("amount"))
+		of("currency", "USD")
+		of("description", f("memo"))
+	} else {
+
+		of("date", fixdate(f("date")))
+		if (length(f("settlement_date")))
+			of("settlement_date", fixdate(f("settlement_date")))
+
+		# Really Fidelity?
+		if (f("description") != "No Description")
+			copy("description")
+
+		if (!f("account_number")) {
+			if (!c["default_account"])
+				err("No account field and no default account")
+			of("account_number", c["default_account"])
+		}
+		if (f("action") ~ /^DIRECT (DEPOSIT|DEBIT) /) {
+			if (!(payee = parse_payee(f("action"))))
+				err(sprintf("%s: Unable to parse payee", f("action")))
+			of("payee", resolve_map(payee, payees))
+			if (!o["payee"])
+				err(sprintf("%s: Payee not mapped", payee))
+		}
 	}
-        if (f("action") ~ /^DIRECT (DEPOSIT|DEBIT) /) {
-		if (!(payee = parse_payee(f("action"))))
-			err(sprintf("%s: Unable to parse payee", f("action")))
-		of("payee", resolve_map(payee, payees))
-		if (!o["payee"])
-			err(sprintf("%s: Payee not mapped", payee))
-        }
 
 	commit()
 }
