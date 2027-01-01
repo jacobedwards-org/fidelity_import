@@ -179,6 +179,13 @@ NR == 1 {
 		} else {
 			err(sprintf("%s: Expected CREDIT or DEBIT action", f("action")))
 		}
+
+		tmp = resolve_regex_map(payee, payees)
+		if (!tmp)
+			err(sprintf("%s: Payee not mapped", payee))
+		payee = tmp
+
+		of("payee", payee)
 		of("ref", ref)
 		of("payee", payee)
 		of("currency", "USD")
@@ -200,7 +207,7 @@ NR == 1 {
 		if (f("action") ~ /^DIRECT (DEPOSIT|DEBIT) /) {
 			if (!(payee = parse_payee(f("action"))))
 				err(sprintf("%s: Unable to parse payee", f("action")))
-			of("payee", resolve_map(payee, payees))
+			of("payee", resolve_regex_map(payee, payees))
 			if (!o["payee"])
 				err(sprintf("%s: Payee not mapped", payee))
 		}

@@ -102,6 +102,8 @@ deposit || debit {
 	desc = ""
 
 	preamble(f("date"), payee, desc, payee == "Caring Transitions Orange Coast") # Tax info?
+	if (c["ref_tag"] && f("ref"))
+		printf("\t; :%s=%s:\n", c["ref_tag"], f("ref"))
 
 	if (debit) {
 		account2 = resolve_map(f("payee"), payee_debit_accounts)

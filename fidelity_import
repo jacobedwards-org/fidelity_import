@@ -93,36 +93,26 @@ main() (
 		LIB="./lib"
 	export LIB
 
-	# TODO: Autodetect in the future
-	credit_card=false
 	normalize_only=false
 	while test $# -gt 0
 	do
 		case "$1" in
 		(-C) export CONFIG="${2:?requires an argument}"; shift;;
 		(-L) export LIB="${2:?requires an argument}"; shift;;
-		(-c) credit_card=true;;
 		(-n) normalize_only=true;;
 		(--) shift; break;;
 		(-*) echo "error: $1: Invalid option.
-	usage: $(basename "$0") [-cn] [-L lib] [-C config]" 1>&2; exit 2;;
+	usage: $(basename "$0") [-n] [-L lib] [-C config]" 1>&2; exit 2;;
 		(*) break;;
 		esac
 		shift
 	done
 
-	if $credit_card
-	then
-		suffix=_cc
-	else
-		suffix=''
-	fi
-
 	if $normalize_only
 	then
 		normalize
 	else
-		normalize | "ledgerify$suffix"
+		normalize | ledgerify
 	fi
 )
 

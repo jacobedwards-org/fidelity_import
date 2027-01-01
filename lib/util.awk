@@ -20,6 +20,21 @@ function resolve_map(k, mapping) {
 	return ""
 }
 
+function resolve_regex_map(s, maps, _, matched) {
+	for (k in maps) {
+		if (match(s, k) == 1 && RLENGTH == length(s)) {
+			print "GOOD" > "/dev/stderr"
+			if (matched)
+				err("%s: %s and %s match", s, k, matched)
+			matched = k
+		}
+	}
+	if (!matched)
+		return ""
+	return maps[matched]
+}
+
+
 function err(msg) {
 	print msg > "/dev/stderr"
 	exit status=1
