@@ -5,19 +5,21 @@
 BEGIN {
 	FS = "	"
 
-	fee_account = "expenses:investing:fees"
-	ltcg = "income:inv:capital-gains:long"
-	stcg = "income:inv:capital-gains:short"
-
-	interest = "income:inv:interest"
-	div = "income:inv:dividends"
-	uqdiv = div ":unqualified"
-	qdiv = div ":qualified"
-
+	# Set default configuration
+	c["investment_fee_account"] = "expenses:investing:fees"
+	c["interest_account"] = "income:investing:interest"
+	c["ltcg_account"] = "income:investing:capital-gains:long"
+	c["stcg_account"] = "income:investing:capital-gains:short"
+	c["xdiv_account"] = "income:investing:dividends"
+	c["udiv_account"] = "income:investing:dividends:unqualified"
+	c["qdiv_account"] = "income:investing:dividends:qualified"
 	c["incomplete_tag"] = "INCOMPLETE"
 	c["money_market_symbol"] = "SPAXX|FDRXX"
 	c["stock_exchange"] = "NYSE"
+
+	# Allow overriding defaults
 	loadmapping(config("settings"), c)
+
 	loadmapping(config("maps/accounts"), accounts)
 	loadmapping(config("maps/payees/debit"), payee_debit_accounts)
 	loadmapping(config("maps/payees/deposit"), payee_deposit_accounts)
@@ -72,9 +74,9 @@ sell || buy {
 		printf "\t%s  %s %s\n", ledger_account, f("amount"), f("currency")
 		printf "\t%s  %s %s ;{{? %s}}\n", ledger_account, f("quantity"), f("symbol"), f("currency")
 		if (f("fees"))
-			printf ";\t%s  %s %s\n", fee_account, f("fees"), f("currency")
-		printf ";\t%s  ?\n", stcg
-		printf ";\t%s  ?\n", ltcg
+			printf ";\t%s  %s %s\n", c["investment_fee_account"], f("fees"), f("currency")
+		printf ";\t%s  ?\n", c["stcg_account"]
+		printf ";\t%s  ?\n", c["ltcg_account"]
 	}
 	next
 }
@@ -84,10 +86,10 @@ deposit && f("action") ~ /^DIVIDEND RECEIVED/ {
 
 	if (match(f("symbol"), c["money_market_symbol"])) {
 		desc = "Interest"
-		income = interest
+		income = c["interest_account"]
 	} else {
 		desc = "Dividend"
-		income = div
+		income = c["xdiv_account"]
 	}
 
 	preamble(f("date"), payee, desc, 1) # Qualified?
