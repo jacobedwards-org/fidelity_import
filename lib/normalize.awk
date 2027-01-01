@@ -154,7 +154,7 @@ NR == 1 {
 
 {
 	for (k in h) {
-		if (k in omap)
+		if (!(k in dont_copy) && k in omap)
 			copy(k)
 	}
 
