@@ -1,5 +1,9 @@
 function loadmapping(file, maps, _, map, count, tmp) {
 	while ((getline map < file) > 0) {
+		# Not allowing comments to start midline right now.
+		# It can be added later if it seems like the right call.
+		if (map ~ /^#|^[ 	]*$/)
+			continue
 		if (split(map, parts, "	") != 2)
 			err(sprintf("%s: Tab in value", map))
 		maps[parts[1]] = parts[2]
