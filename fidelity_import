@@ -102,7 +102,7 @@ main() (
 		(-n) normalize_only=true;;
 		(--) shift; break;;
 		(-*) echo "error: $1: Invalid option.
-	usage: $(basename "$0") [-n] [-L lib] [-C config]" 1>&2; exit 2;;
+usage: $(basename "$0") [-n] [-L lib] [-C config]" 1>&2; exit 2;;
 		(*) break;;
 		esac
 		shift
