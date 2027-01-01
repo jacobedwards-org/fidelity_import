@@ -31,17 +31,25 @@ NR == 1 {
 {
 	if (!(ledger_account = resolve_map(f("account_number"), accounts)))
 		err(sprintf("%s: Account not mapped", f("account_number")))
+
+	buy = sell = deposit = debit = 0
+	if (istype(f("type"), "buy"))
+		buy = 1
+	else if (istype(f("type"), "sell"))
+		sell = 1
+	else if (istype(f("type"), "deposit"))
+		deposit = 1
+	else if (istype(f("type"), "debit"))
+		debit = 1
 }
 
-f("action") ~ /^(YOU SOLD|YOU BOUGHT|REINVESTMENT|PURCHASE INTO CORE ACCOUNT|REDEMPTION FROM CORE ACCOUNT)/ {
-	if (f("action") ~ /YOU SOLD/) {
-		act = "sell"
+sell || buy {
+	if (sell) {
 		if (f("action") ~ /^REDEMPTION FROM/)
 			desc = "Sweep out of core position"
 		else
 			desc = "Sell " f("symbol")
 	} else {
-		act = "buy"
 		if (f("action") ~ /^REINVESTMENT/)
 			desc = "Reinvestment"
 		else if (f("action") ~ /^PURCHASE INTO/)
@@ -55,9 +63,9 @@ f("action") ~ /^(YOU SOLD|YOU BOUGHT|REINVESTMENT|PURCHASE INTO CORE ACCOUNT|RED
 	else
 		payee = c["stock_exchange"]
 
-	preamble(f("date"), payee, desc, act == "sell") # Basis?
+	preamble(f("date"), payee, desc, sell) # Basis?
 
-	if (act == "buy") {
+	if (buy) {
 		printf "\t%s  %s %s\n", ledger_account, f("quantity"), f("symbol")
 		printf "\t%s  %s %s\n", ledger_account, f("amount"), f("currency")
 	} else {
@@ -71,7 +79,7 @@ f("action") ~ /^(YOU SOLD|YOU BOUGHT|REINVESTMENT|PURCHASE INTO CORE ACCOUNT|RED
 	next
 }
 
-f("action") ~ /^DIVIDEND RECEIVED/ {
+deposit && f("action") ~ /^DIVIDEND RECEIVED/ {
 	payee = f("symbol")
 
 	if (match(f("symbol"), c["money_market_symbol"])) {
@@ -89,18 +97,13 @@ f("action") ~ /^DIVIDEND RECEIVED/ {
 	next
 }
 
-f("action") ~ /^DIRECT (DEBIT|DEPOSIT)/ {
+deposit || debit {
 	payee = f("payee")
 	desc = ""
 
 	preamble(f("date"), payee, desc, payee == "Caring Transitions Orange Coast") # Tax info?
 
-	if (f("action") ~ /^DIRECT DEBIT/)
-		act = "debit"
-	else
-		act = "deposit"
-
-	if (act == "debit") {
+	if (debit) {
 		account2 = resolve_map(f("payee"), payee_debit_accounts)
 		if (!account2)
 			err(sprintf("%s: Payee debit account not mapped", f("payee")))
@@ -119,7 +122,7 @@ f("action") ~ /^DIRECT (DEBIT|DEPOSIT)/ {
 }
 
 1 {
-	printf ";\n; :%s:\n; Action not handled: %s\n;\n", c["incomplete_tag"], f("action")
+	printf ";\n; :%s:\n; Type/action not handled: %s (%s)\n;\n", c["incomplete_tag"], f("type"), f("action")
 	status = 1
 }
 

@@ -24,3 +24,12 @@ function err(msg) {
 function config(path) {
 	return ENVIRON["CONFIG"] "/" path
 }
+
+function istype(type, s, _, types, sparts) {
+	if (s == type)
+		return 1
+	split(type, types, "/")
+	if (!index(s, "/") && s == types[1])
+		return 1
+	return 0
+}
