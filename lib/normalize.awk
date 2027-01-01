@@ -52,8 +52,20 @@ function commit() {
 	clear()
 }
 
+function type(t) {
+	if (!(t in types))
+		err(sprintf("%s: Not a valid type", t))
+	of("type", t)
+}
+
 BEGIN {
 	FS = OFS = "	"
+
+	# TODO: Consider adding subtypes (deposit/dividend)
+	types["debit"] = 1
+	types["deposit"] = 1
+	types["buy"] = 1
+	types["sell"] = 1
 
 	imap["Run Date"] = "date"
 	imap["Account"] = "account"
@@ -61,7 +73,8 @@ BEGIN {
 	imap["Action"] = "action"
 	imap["Symbol"] = "symbol"
 	imap["Description"] = "description"
-	imap["Type"] = "type"
+	# Not sure what it's for anyway
+	#imap["Type"] = "type"
 	imap["Exchange Quantity"] = "exchange_quantity"
 	imap["Exchange Currency"] = "exchange_currency"
 	imap["Currency"] = "currency"
@@ -84,10 +97,9 @@ BEGIN {
 	omap["settlement_date"] = ++n
 	omap["account"] = ++n
 	omap["account_number"] = ++n
-	omap["action"] = ++n
+	omap["type"] = ++n
 	omap["symbol"] = ++n
 	omap["description"] = ++n
-	omap["type"] = ++n
 	omap["exchange_quantity"] = ++n
 	omap["exchange_currency"] = ++n
 	omap["currency"] = ++n
@@ -100,6 +112,7 @@ BEGIN {
 	omap["amount"] = ++n
 	omap["payee"] = ++n
 	omap["ref"] = ++n
+	omap["action"] = ++n
 
 	dont_copy["payee"] = 1
 	dont_copy["description"] = 1
@@ -156,18 +169,21 @@ NR == 1 {
 		ref = a[1]
 		payee = f("payee")
 		if (f("action") == "CREDIT") {
+			type("deposit")
 			sub(".*:", "", payee)
 			if (ref == "WEB AUTOMTC")
 				ref = ""
+		} else if (f("action") == "DEBIT") {
+			type("debit")
+			of("amount", -f("amount"))
+		} else {
+			err(sprintf("%s: Expected CREDIT or DEBIT action", f("action")))
 		}
 		of("ref", ref)
 		of("payee", payee)
-		if (f("action") == "DEBIT")
-			of("amount", -f("amount"))
 		of("currency", "USD")
 		of("description", f("memo"))
 	} else {
-
 		of("date", fixdate(f("date")))
 		if (length(f("settlement_date")))
 			of("settlement_date", fixdate(f("settlement_date")))
@@ -188,6 +204,16 @@ NR == 1 {
 			if (!o["payee"])
 				err(sprintf("%s: Payee not mapped", payee))
 		}
+
+		if (f("action") ~ /^(YOU SOLD|REDEMPTION FROM CORE ACCOUNT) /)
+			type("sell")
+		else if (f("action") ~ /^(YOU SOLD|YOU BOUGHT|REINVESTMENT|PURCHASE INTO CORE ACCOUNT)/)
+			type("buy")
+		else if (f("action") ~  /^DIRECT DEBIT /)
+			type("debit")
+		else if (f("action") ~ /^(DIRECT DEPOSIT|DIVIDEND RECEIVED) /)
+			type("deposit")
+
 	}
 
 	commit()
