@@ -93,13 +93,13 @@ main() (
 		LIB="./lib"
 	export LIB
 
-	postproc() ledgerify
+	postproc() { ledgerify ;}
 	while test $# -gt 0
 	do
 		case "$1" in
 		(-C) export CONFIG="${2:?requires an argument}"; shift;;
 		(-L) export LIB="${2:?requires an argument}"; shift;;
-		(-n) postproc() cat;;
+		(-n) postproc() { cat ;} ;;
 		(--) shift; break;;
 		(-*) echo "error: $1: Invalid option.
 usage: $(basename "$0") [-n] [-L lib] [-C config]" 1>&2; exit 2;;
@@ -108,11 +108,11 @@ usage: $(basename "$0") [-n] [-L lib] [-C config]" 1>&2; exit 2;;
 		shift
 	done
 
-	postnorm() cat
+	postnorm() { cat ;}
 	for f in "${@:-/dev/stdin}"
 	do
 		normalize < "$f" | postnorm
-		postnorm()  sed 1d
+		postnorm() { sed 1d ;}
 	done | sortsv | postproc
 )
 
